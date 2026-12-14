@@ -2,14 +2,62 @@ import { useState, useMemo, useCallback } from "react";
 
 const YEAR = new Date().getFullYear();
 const MONTH_DAYS = Array.from({length:12},(_,m)=>new Date(YEAR,m+1,0).getDate());
-const DAYS_IN_YEAR = MONTH_DAYS.reduce((a,b)=>a+b,0);
 const DOW_NAMES = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const dkey = d => `${d.getMonth()+1}-${d.getDate()}`;
 
-function weekdayKeys(dow) {
-  const s = new Set();
-  for (let d = new Date(YEAR, 0, 1); d.getFullYear() === YEAR; d.setDate(d.getDate()+1))
-    if (d.getDay() === dow) s.add(`${d.getMonth()+1}-${d.getDate()}`);
-  return s;
+// ─── Market calendar: weekends and NYSE holidays never pay ────────────────────
+function nthWeekday(y, m, dow, n) { // m 0-11; n>0 = nth weekday of the month, n<0 = last
+  if (n > 0) { const first = new Date(y, m, 1); return new Date(y, m, 1 + (dow - first.getDay() + 7) % 7 + 7*(n-1)); }
+  const last = new Date(y, m+1, 0); return new Date(y, m, last.getDate() - (last.getDay() - dow + 7) % 7);
+}
+function observed(d) {
+  const w = d.getDay();
+  return w === 6 ? new Date(d.getFullYear(), d.getMonth(), d.getDate()-1)
+       : w === 0 ? new Date(d.getFullYear(), d.getMonth(), d.getDate()+1) : d;
+}
+function easterSunday(y) {
+  const a=y%19, b=Math.floor(y/100), c=y%100, d=Math.floor(b/4), e=b%4, f=Math.floor((b+8)/25), g=Math.floor((b-f+1)/3);
+  const h=(19*a+b-d-g+15)%30, i=Math.floor(c/4), k=c%4, l=(32+2*e+2*i-h-k)%7, m=Math.floor((a+11*h+22*l)/451);
+  return new Date(y, Math.floor((h+l-7*m+114)/31)-1, ((h+l-7*m+114)%31)+1);
+}
+function marketHolidays(y) {
+  const e = easterSunday(y);
+  return new Set([
+    new Date(y,0,1).getDay() === 6 ? null : observed(new Date(y,0,1)), // no make-up day when Jan 1 is a Saturday
+    nthWeekday(y,0,1,3), nthWeekday(y,1,1,3),                          // MLK Day, Presidents Day
+    new Date(y, e.getMonth(), e.getDate()-2),                          // Good Friday
+    nthWeekday(y,4,1,-1), observed(new Date(y,5,19)), observed(new Date(y,6,4)),
+    nthWeekday(y,8,1,1), nthWeekday(y,10,4,4), observed(new Date(y,11,25)),
+  ].filter(Boolean).map(dkey));
+}
+const HOLIDAYS = marketHolidays(YEAR);
+const isBusinessDay = d => d.getDay() > 0 && d.getDay() < 6 && !HOLIDAYS.has(dkey(d));
+const BUSINESS_DAYS = [];
+for (let d = new Date(YEAR,0,1); d.getFullYear() === YEAR; d.setDate(d.getDate()+1)) if (isBusinessDay(d)) BUSINESS_DAYS.push(dkey(d));
+const BUSINESS_SET = new Set(BUSINESS_DAYS);
+
+// A payment due on a closed day moves to the next business day.
+// payDay 30 or 31 means the last business day of the month.
+function payDate(m, day) {
+  if (day >= 30) { const d = new Date(YEAR, m, 0); while (!isBusinessDay(d)) d.setDate(d.getDate()-1); return dkey(d); }
+  const d = new Date(YEAR, m-1, Math.min(day, MONTH_DAYS[m-1]));
+  while (!isBusinessDay(d)) d.setDate(d.getDate()+1);
+  return d.getFullYear() === YEAR ? dkey(d) : null;
+}
+function payDatesFor(s) {
+  if (!(s.yield > 0)) return [];
+  const out = new Set();
+  if (s.freq === "weekly") {
+    for (let d = new Date(YEAR,0,1); d.getFullYear() === YEAR; d.setDate(d.getDate()+1)) {
+      if (d.getDay() !== s.payDow) continue;
+      const p = new Date(d); while (!isBusinessDay(p)) p.setDate(p.getDate()+1);
+      if (p.getFullYear() === YEAR) out.add(dkey(p));
+    }
+  } else if (s.payDay) {
+    const months = s.freq === "monthly" ? [1,2,3,4,5,6,7,8,9,10,11,12] : (s.payMonths || []);
+    months.forEach(m => { const k = payDate(m, s.payDay); if (k) out.add(k); });
+  }
+  return [...out];
 }
 
 // Yields and pay dates are estimates as of 2026-12-14
@@ -259,6 +307,9 @@ const STOCKS = [
   { ticker:"PWRL", name:"Powerlaw", freq:"monthly", yield:10.1, sector:"CEF", taxClass:"mixed", payDay:30 },
 ];
 
+const STOCK     = Object.fromEntries(STOCKS.map(s=>[s.ticker,s]));
+const PAY_DATES = Object.fromEntries(STOCKS.map(s=>[s.ticker,payDatesFor(s)]));
+
 const T212_PIE    = ["AAPL","EMR","CVX","SEMB","PSEC","AGNC","STAG","AFL","PPG","MDT","NUE","ADM","SBUX","TROW","BEN","STHS","SHW","SSHY","VUSC","GWW","ROP","CNQ","MAIN","ECL","ADP","O","CAH","JNJ","PEP","T","PG","LTC","MCD","JPM","CAT","VGOV","IBM","GD","RBGLY","RY","BMO","BTI","BNS","CB","LOW","SYY","ITW","WMT","KMB","ADC"];
 const GAP_FILLERS = ["PDI","PTY","UTF","PGP","GOOD","OXLC","GOF","PFN","ARDC","SDIV","HRZN","GAIN","LAND","GLAD","TPVG","AWF","CSWC","DIV","DIVO","ETV","QQQH"];
 const REDDIT_META = ["SCHD","O","VICI","MAIN","JEPI","JEPQ","ABBV","ENB","KNG","SPYD","VYM","HDV","DGRO","DVY","META","AVGO"];
@@ -322,18 +373,43 @@ function getWeights(portfolio, mode, customWeights) {
   return norm;
 }
 
-function getDividendDays(portfolio) {
-  const days = new Set();
-  portfolio.forEach(ticker=>{
-    const s=STOCKS.find(x=>x.ticker===ticker);
-    if(!s) return;
-    if(s.freq==="weekly") { weekdayKeys(s.payDow).forEach(d=>days.add(d)); return; }
-    const mn=MONTH_DAYS;
-    if(s.freq==="monthly") { for(let m=1;m<=12;m++) days.add(`${m}-${Math.min(s.payDay,mn[m-1])}`); }
-    else (s.payMonths||[]).forEach(m=>days.add(`${m}-${Math.min(s.payDay,mn[m-1])}`));
+// Each payment = that holding's annual income split evenly across its pay dates
+function getPayMap(portfolio, investment, weights) {
+  const map = new Map();
+  portfolio.forEach(t => {
+    const s = STOCK[t], dates = PAY_DATES[t] || [];
+    if (!s || !dates.length) return;
+    const each = investment * (weights[t] ?? 0) * s.yield / 100 / dates.length;
+    dates.forEach(k => { if (!map.has(k)) map.set(k, []); map.get(k).push({ t, amt: each }); });
   });
-  return days;
+  return map;
 }
+
+// Never used to fill gaps: payouts that were cut or are in doubt, and listings whose pay dates are only approximate
+const RISK_NOTE = /high risk|suspended|cut to|undeclared|not recurring|approx/i;
+
+// Greedy: keep adding the stock that fills the most empty business days; ties go to the lower yield
+function fillGaps(portfolio, maxYield, allowWeekly) {
+  const need = new Set(BUSINESS_DAYS);
+  portfolio.forEach(t => (PAY_DATES[t] || []).forEach(k => need.delete(k)));
+  const pool = STOCKS.filter(s => !portfolio.includes(s.ticker) && s.yield > 0 && s.yield <= maxYield
+    && (allowWeekly || s.freq !== "weekly") && !RISK_NOTE.test(s.note || ""));
+  const picks = [];
+  for (;;) {
+    let best = null, gain = 0;
+    for (const s of pool) {
+      if (picks.includes(s.ticker)) continue;
+      const g = PAY_DATES[s.ticker].filter(k => need.has(k)).length;
+      if (g > gain || (g === gain && g > 0 && s.yield < best.yield)) { best = s; gain = g; }
+    }
+    if (!best) break;
+    picks.push(best.ticker);
+    PAY_DATES[best.ticker].forEach(k => need.delete(k));
+  }
+  return { picks, left: [...need] };
+}
+
+const money = n => n.toLocaleString("en", { minimumFractionDigits: n < 100 ? 2 : 0, maximumFractionDigits: n < 100 ? 2 : 0 });
 
 function calcAnnualIncome(portfolio, investment, weights) {
   let total = 0;
@@ -371,23 +447,39 @@ export default function App(){
   const [search,setSearch]           = useState("");
   const [allocMode,setAllocMode]     = useState("equal");
   const [customWeights,setCustomWeights] = useState({});
+  const [selDay,setSelDay]           = useState(null);
+  const [gapCap,setGapCap]           = useState(12);
+  const [gapWeekly,setGapWeekly]     = useState(false);
+  const [gapMsg,setGapMsg]           = useState("");
 
   const weights      = useMemo(()=>getWeights(portfolio,allocMode,customWeights),[portfolio,allocMode,customWeights]);
-  const dividendDays = useMemo(()=>getDividendDays(portfolio),[portfolio]);
+  const payMap       = useMemo(()=>getPayMap(portfolio,investment,weights),[portfolio,investment,weights]);
   const annualIncome = useMemo(()=>calcAnnualIncome(portfolio,investment,weights),[portfolio,investment,weights]);
   const taxDrag      = useMemo(()=>calcTaxDrag(portfolio,weights),[portfolio,weights]);
   const afterTaxIncome = annualIncome * (1 - taxDrag);
-  const totalPayDays = dividendDays.size;
-  const coverage     = Math.round((totalPayDays/DAYS_IN_YEAR)*100);
-  const dailyAvg     = annualIncome/365;
+  const dayTotal     = k => (payMap.get(k)||[]).reduce((a,x)=>a+x.amt,0);
+  const paidDays     = BUSINESS_DAYS.filter(k=>payMap.has(k));
+  const paidBiz      = paidDays.length;
+  const gapDays      = BUSINESS_DAYS.length - paidBiz;
+  const coverage     = Math.round((paidBiz/BUSINESS_DAYS.length)*100);
+  const dayAmounts   = paidDays.map(dayTotal).sort((a,b)=>a-b);
+  const medianDay    = dayAmounts.length ? dayAmounts[Math.floor(dayAmounts.length/2)] : 0;
+  const smallestDay  = dayAmounts[0] || 0;
   const weeklyDows   = [...new Set(portfolio.map(t=>STOCKS.find(x=>x.ticker===t)).filter(s=>s?.freq==="weekly").map(s=>s.payDow))].sort();
-  const weeklyDays   = new Set(weeklyDows.flatMap(d=>[...weekdayKeys(d)]));
+  const weeklyDays   = new Set(portfolio.filter(t=>STOCK[t]?.freq==="weekly").flatMap(t=>PAY_DATES[t]));
   const weeklyCount  = weeklyDays.size;
-  const otherCount   = totalPayDays - weeklyCount;
+  const otherCount   = paidBiz - weeklyCount;
   const hasWeekly    = portfolio.some(t=>STOCKS.find(x=>x.ticker===t)?.freq==="weekly");
 
   const toggle  = useCallback(t=>setPortfolio(p=>p.includes(t)?p.filter(x=>x!==t):[...p,t]),[]);
   const addSet  = useCallback(tickers=>setPortfolio(p=>[...new Set([...p,...tickers])]),[]);
+  const runFill = () => {
+    const r = fillGaps(portfolio, gapCap, gapWeekly);
+    addSet(r.picks);
+    setGapMsg(r.picks.length
+      ? `Added ${r.picks.length}: ${r.picks.join(", ")} · ${r.left.length} business day${r.left.length===1?"":"s"} still empty`
+      : `Nothing to add · ${r.left.length} business day${r.left.length===1?"":"s"} can't be filled at ${gapCap}% max yield`);
+  };
 
   const setCustomW = (ticker, val) => {
     setCustomWeights(w=>({...w,[ticker]: Math.max(0, Math.min(100, Number(val)))}));
@@ -450,17 +542,18 @@ export default function App(){
           {label:"Annual Income",   value:`$${annualIncome.toLocaleString("en",{maximumFractionDigits:0})}`,     accent:"#d4a853"},
           {label:"After-Tax Est.",  value:`$${afterTaxIncome.toLocaleString("en",{maximumFractionDigits:0})}`,   accent:"#8b7cf8"},
           {label:"Blended Yield",   value:`${blendedYield}%`,                                                     accent:"#5fc8a8"},
-          {label:"Daily Average",   value:`$${dailyAvg.toFixed(0)}`,                                             accent:"#ff8c42"},
-          {label:"Coverage",        value:`${coverage}%`,                                                         accent:coverage>=90?"#5fc8a8":coverage>=80?"#d4a853":"#e86b6b"},
+          {label:"Median Payday",   value:`$${money(medianDay)}`,                                                accent:"#ff8c42", sub:`Smallest $${money(smallestDay)}`},
+          {label:"Business Days Paid", value:`${paidBiz}/${BUSINESS_DAYS.length}`,                               accent:coverage>=99?"#5fc8a8":coverage>=85?"#d4a853":"#e86b6b", sub:`${gapDays} gap day${gapDays===1?"":"s"} · ${coverage}%`},
         ].map((s,i)=>(
           <div key={i} style={{padding:"11px 16px",background:"#0d1018",borderRight:i<4?"1px solid #ffffff08":"none"}}>
             <div style={{fontSize:9,color:"#6a7a8a",letterSpacing:"0.1em",fontFamily:"monospace",marginBottom:3}}>{s.label.toUpperCase()}</div>
             <div style={{fontSize:20,fontWeight:700,color:s.accent,fontFamily:"monospace"}}>{s.value}</div>
             {i===4&&<div style={{marginTop:4,height:3,background:"#ffffff0e",borderRadius:2,overflow:"hidden",display:"flex"}}>
-              <div style={{height:"100%",width:`${Math.round((otherCount/DAYS_IN_YEAR)*100)}%`,background:"#d4a853"}}/>
-              {hasWeekly&&<div style={{height:"100%",width:`${Math.round((weeklyCount/DAYS_IN_YEAR)*100)}%`,background:"#ff8c42"}}/>}
+              <div style={{height:"100%",width:`${Math.round((otherCount/BUSINESS_DAYS.length)*100)}%`,background:"#d4a853"}}/>
+              {hasWeekly&&<div style={{height:"100%",width:`${Math.round((weeklyCount/BUSINESS_DAYS.length)*100)}%`,background:"#ff8c42"}}/>}
             </div>}
             {i===1&&<div style={{fontSize:8,color:"#5a6a7a",fontFamily:"monospace",marginTop:2}}>Est. {Math.round(taxDrag*100)}% blended tax drag</div>}
+            {s.sub&&<div style={{fontSize:8,color:"#5a6a7a",fontFamily:"monospace",marginTop:2}}>{s.sub}</div>}
           </div>
         ))}
       </div>
@@ -475,26 +568,43 @@ export default function App(){
 
         {/* ── CALENDAR ── */}
         <div style={{padding:"14px 16px 16px 20px",borderRight:"1px solid #ffffff08",overflowY:"auto",maxHeight:"calc(100vh - 180px)"}}>
-          <div style={{fontSize:9,letterSpacing:"0.2em",color:"#d4a853",marginBottom:11,fontFamily:"monospace"}}>PAYMENT CALENDAR — {YEAR} · {portfolio.length} HOLDINGS · {allocMode.toUpperCase().replace("_"," ")} MODE</div>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8,marginBottom:gapMsg?4:11}}>
+            <div style={{fontSize:9,letterSpacing:"0.2em",color:"#d4a853",fontFamily:"monospace"}}>PAYMENT CALENDAR — {YEAR} · {portfolio.length} HOLDINGS · {allocMode.toUpperCase().replace("_"," ")} MODE</div>
+            <div style={{display:"flex",alignItems:"center",gap:6,fontSize:9,fontFamily:"monospace",color:"#6a7a8a"}}>
+              <Btn onClick={runFill} color="#e86b6b" title="Add the fewest stocks that fill the empty business days">◎ Fill gaps</Btn>
+              <label style={{display:"flex",alignItems:"center",gap:3}}>max yield
+                <input type="number" min={1} max={60} value={gapCap} onChange={e=>setGapCap(Number(e.target.value))} style={{width:38,background:"#0d0f14",border:"1px solid #ffffff20",borderRadius:4,color:"#e8dfc8",fontFamily:"monospace",fontSize:10,padding:"2px 4px",outline:"none"}}/>%
+              </label>
+              <label style={{display:"flex",alignItems:"center",gap:3,cursor:"pointer"}}>
+                <input type="checkbox" checked={gapWeekly} onChange={e=>setGapWeekly(e.target.checked)}/>weekly ETFs
+              </label>
+            </div>
+          </div>
+          {gapMsg&&<div style={{fontSize:9,fontFamily:"monospace",color:"#c89090",marginBottom:9}}>{gapMsg}</div>}
           <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8}}>
             {MONTHS.map((month,mi)=>{
               const days=MONTH_DAYS[mi],mn=mi+1;
-              const count=[...Array(days)].filter((_,di)=>dividendDays.has(`${mn}-${di+1}`)).length;
-              const pct=Math.round((count/days)*100);
+              const biz=BUSINESS_DAYS.filter(k=>k.startsWith(`${mn}-`));
+              const count=biz.filter(k=>payMap.has(k)).length;
+              const pct=Math.round((count/biz.length)*100);
               return(
                 <div key={mi} style={{background:"#111420",borderRadius:7,padding:"7px 9px",border:"1px solid #ffffff08"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:3}}>
                     <span style={{fontSize:9,color:"#8a9ab0",letterSpacing:"0.12em",fontFamily:"monospace"}}>{month.toUpperCase()}</span>
-                    <span style={{fontSize:9,fontFamily:"monospace",color:pct>=90?"#5fc8a8":pct>=70?"#d4a853":"#6a7a8a"}}>{count}d</span>
+                    <span style={{fontSize:9,fontFamily:"monospace",color:pct>=100?"#5fc8a8":pct>=80?"#d4a853":"#6a7a8a"}}>{count}/{biz.length}</span>
                   </div>
                   <div style={{height:2,background:"#1e2330",borderRadius:1,marginBottom:5,overflow:"hidden"}}>
-                    <div style={{height:"100%",width:`${pct}%`,background:pct>=90?"#5fc8a8":pct>=70?"#d4a853":"#8b7cf8",borderRadius:1}}/>
+                    <div style={{height:"100%",width:`${pct}%`,background:pct>=100?"#5fc8a8":pct>=80?"#d4a853":"#8b7cf8",borderRadius:1}}/>
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:1.5}}>
                     {Array.from({length:days},(_,di)=>{
-                      const day=di+1,key=`${mn}-${day}`,has=dividendDays.has(key);
-                      const bg=has?(weeklyDays.has(key)?"#ff8c42":"#d4a853"):"#1a2030";
-                      return(<div key={di} style={{width:"100%",aspectRatio:"1",borderRadius:1.5,background:bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:5.5,color:has?"#0a0f18":"#253040",fontFamily:"monospace",fontWeight:has?700:400,boxShadow:has?`0 0 4px ${bg}80`:""}}>{day}</div>);
+                      const day=di+1,key=`${mn}-${day}`,open=BUSINESS_SET.has(key),pays=payMap.get(key),amt=pays?dayTotal(key):0;
+                      const base=pays?(weeklyDays.has(key)?"#ff8c42":"#d4a853"):null;
+                      const alpha=pays?Math.round((0.35+0.65*Math.min(1,amt/(2*(medianDay||1))))*255).toString(16).padStart(2,"0"):"";
+                      const bg=pays?base+alpha:open?"#2a1418":"#12151d";
+                      const sel=selDay===key;
+                      const tip=`${MONTHS[mi]} ${day}: ${pays?`$${money(amt)} from ${pays.map(p=>p.t).join(", ")}`:open?"gap, nothing pays":"market closed"}`;
+                      return(<div key={di} title={tip} onClick={()=>setSelDay(sel?null:key)} style={{width:"100%",aspectRatio:"1",boxSizing:"border-box",borderRadius:1.5,background:bg,border:sel?"1px solid #f0e6cc":(!pays&&open?"1px solid #e86b6b66":"1px solid transparent"),cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",fontSize:5.5,color:pays?"#0a0f18":open?"#e86b6b":"#253040",fontFamily:"monospace",fontWeight:pays?700:400}}>{day}</div>);
                     })}
                   </div>
                 </div>
@@ -502,14 +612,45 @@ export default function App(){
             })}
           </div>
 
-          {/* Tax legend */}
+          {/* Day detail */}
+          {selDay&&(()=>{
+            const [m,d]=selDay.split("-").map(Number);
+            const open=BUSINESS_SET.has(selDay);
+            const pays=(payMap.get(selDay)||[]).slice().sort((a,b)=>b.amt-a.amt);
+            const fillers=open&&!pays.length?STOCKS.filter(s=>!portfolio.includes(s.ticker)&&PAY_DATES[s.ticker].includes(selDay)).sort((a,b)=>a.yield-b.yield):[];
+            return(
+              <div style={{marginTop:10,background:"#111420",border:"1px solid #ffffff14",borderRadius:7,padding:"9px 11px",fontFamily:"monospace"}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
+                  <span style={{fontSize:10,color:"#f0e6cc"}}>{MONTHS[m-1]} {d}, {YEAR} · <span style={{color:pays.length?"#d4a853":open?"#e86b6b":"#6a7a8a"}}>{!open?"Market closed":pays.length?`$${money(dayTotal(selDay))} from ${pays.length} holding${pays.length===1?"":"s"}`:"Gap: nothing pays"}</span></span>
+                  <button onClick={()=>setSelDay(null)} style={{background:"none",border:"none",color:"#6a7a8a",cursor:"pointer",fontSize:12}}>×</button>
+                </div>
+                {pays.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:4}}>
+                  {pays.map(p=><span key={p.t} style={{fontSize:9,color:"#e8dfc8",background:"#1a1f2e",borderRadius:3,padding:"2px 6px"}}>{p.t} <span style={{color:"#5fc8a8"}}>${money(p.amt)}</span></span>)}
+                </div>}
+                {open&&!pays.length&&<>
+                  <div style={{fontSize:8,color:"#6a7a8a",letterSpacing:"0.12em",marginBottom:4}}>COULD FILL IT · RED = HIGH YIELD OR FLAGGED</div>
+                  <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
+                    {fillers.slice(0,14).map(s=>{
+                      const risky=s.yield>15||RISK_NOTE.test(s.note||"");
+                      return <button key={s.ticker} onClick={()=>toggle(s.ticker)} title={s.name+(s.note?` · ${s.note}`:"")} style={{fontSize:9,fontFamily:"monospace",cursor:"pointer",background:"transparent",border:`1px solid ${risky?"#e86b6b55":"#ffffff20"}`,borderRadius:3,padding:"2px 6px",color:risky?"#e86b6b":"#9aacbc"}}>+ {s.ticker} {s.yield}%</button>;
+                    })}
+                    {fillers.length>14&&<span style={{fontSize:9,color:"#5a6a7a"}}>+{fillers.length-14} more</span>}
+                    {!fillers.length&&<span style={{fontSize:9,color:"#5a6a7a"}}>Nothing in the list pays on this day.</span>}
+                  </div>
+                </>}
+              </div>
+            );
+          })()}
+
+          {/* Legend */}
           <div style={{display:"flex",gap:14,marginTop:9,marginBottom:10,flexWrap:"wrap"}}>
-            {[["#d4a853","Monthly/Quarterly"],["#ff8c42","Weekly"],["#1a2030","No payment"],["#5fc8a8","Qualified div"],["#d4a853","Mixed"],["#e86b6b","Ordinary income"]].map(([c,l],i)=>(
+            {[["#d4a853","Monthly/Quarterly"],["#ff8c42","Weekly"],["#2a1418","Gap (market open, nothing pays)"],["#12151d","Market closed"],["#5fc8a8","Qualified div"],["#d4a853","Mixed"],["#e86b6b","Ordinary income"]].map(([c,l],i)=>(
               <div key={l} style={{display:"flex",alignItems:"center",gap:4}}>
-                <div style={{width:8,height:8,borderRadius:i<3?1.5:"50%",background:c,border:i>=3?"1px solid "+c+"88":"none"}}/>
+                <div style={{width:8,height:8,borderRadius:i<4?1.5:"50%",background:c,border:i===2?"1px solid #e86b6b66":i>=4?"1px solid "+c+"88":"none"}}/>
                 <span style={{fontSize:8,color:"#6a7a8a",fontFamily:"monospace"}}>{l}</span>
               </div>
             ))}
+            <span style={{fontSize:8,color:"#5a6a7a",fontFamily:"monospace"}}>Brighter = bigger payday · tap a day for details · pay dates are estimates</span>
           </div>
 
           {/* Holdings strip */}

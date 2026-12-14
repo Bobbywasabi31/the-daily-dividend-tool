@@ -5,6 +5,10 @@ dividend-portfolio planner with a hardcoded stock universe (233 tickers: REITs, 
 covered-call and weekly ETFs, CEFs, preferreds, etc.). Yields and pay dates are
 estimates as of December 14, 2026 and do not update on their own.
 
+The original goal: a dividend landing on every business day. The calendar counts
+business days (weekends and NYSE holidays never pay), shows gap days, and can add
+the fewest stocks that fill them.
+
 Features in the prototype: income calendar, coverage analysis, yield calculations,
 allocation modes, and holdings management. Sharing was designed around compressed
 app state in URLs (no backend).
