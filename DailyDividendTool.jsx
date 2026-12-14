@@ -1,135 +1,140 @@
 import { useState, useMemo, useCallback } from "react";
 
-function getFridays2026() {
+const YEAR = new Date().getFullYear();
+const MONTH_DAYS = Array.from({length:12},(_,m)=>new Date(YEAR,m+1,0).getDate());
+const DAYS_IN_YEAR = MONTH_DAYS.reduce((a,b)=>a+b,0);
+const DOW_NAMES = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+
+function weekdayKeys(dow) {
   const s = new Set();
-  let d = new Date(2026, 0, 2);
-  while (d.getFullYear() === 2026) { s.add(`${d.getMonth()+1}-${d.getDate()}`); d = new Date(d.getTime()+7*86400000); }
+  for (let d = new Date(YEAR, 0, 1); d.getFullYear() === YEAR; d.setDate(d.getDate()+1))
+    if (d.getDay() === dow) s.add(`${d.getMonth()+1}-${d.getDate()}`);
   return s;
 }
-const ALL_FRIDAYS = getFridays2026();
 
+// Yields and pay dates are estimates as of 2026-12-14
 const STOCKS = [
   // ─── MONTHLY ─────────────────────────────────────────────────────────────
-  { ticker:"O",    name:"Realty Income",              freq:"monthly",    yield:5.8,  sector:"REIT",     taxClass:"qualified", payDay:15 },
-  { ticker:"MAIN", name:"Main Street Capital",        freq:"monthly",    yield:6.9,  sector:"BDC",      taxClass:"ordinary",  payDay:16 },
-  { ticker:"STAG", name:"STAG Industrial",            freq:"monthly",    yield:4.3,  sector:"REIT",     taxClass:"mixed",     payDay:14 },
-  { ticker:"AGNC", name:"AGNC Investment",            freq:"monthly",    yield:15.2, sector:"mREIT",    taxClass:"ordinary",  payDay:10 },
-  { ticker:"LTC",  name:"LTC Properties",             freq:"monthly",    yield:6.2,  sector:"REIT",     taxClass:"mixed",     payDay:21 },
-  { ticker:"ADC",  name:"Agree Realty",               freq:"monthly",    yield:4.7,  sector:"REIT",     taxClass:"mixed",     payDay:12 },
-  { ticker:"PSEC", name:"Prospect Capital",           freq:"monthly",    yield:13.8, sector:"BDC",      taxClass:"ordinary",  payDay:23 },
-  { ticker:"EPR",  name:"EPR Properties",             freq:"monthly",    yield:7.8,  sector:"REIT",     taxClass:"mixed",     payDay:18 },
-  { ticker:"JEPI", name:"JPMorgan Equity Prem ETF",   freq:"monthly",    yield:7.8,  sector:"ETF",      taxClass:"mixed",     payDay:5  },
-  { ticker:"JEPQ", name:"JPMorgan Nasdaq Eq ETF",     freq:"monthly",    yield:10.2, sector:"ETF",      taxClass:"mixed",     payDay:7  },
-  { ticker:"QYLD", name:"Global X Nasdaq Covered",    freq:"monthly",    yield:11.8, sector:"ETF",      taxClass:"ordinary",  payDay:22 },
-  { ticker:"RYLD", name:"Global X Russell 2000",      freq:"monthly",    yield:12.4, sector:"ETF",      taxClass:"ordinary",  payDay:23 },
-  { ticker:"XYLD", name:"Global X S&P 500 Covered",   freq:"monthly",    yield:10.5, sector:"ETF",      taxClass:"ordinary",  payDay:24 },
-  { ticker:"SEMB", name:"iShares JPM EM Bond ETF",    freq:"monthly",    yield:5.2,  sector:"Bond ETF", taxClass:"ordinary",  payDay:8  },
-  { ticker:"STHS", name:"PIMCO Short-Term HY Bond",   freq:"monthly",    yield:6.5,  sector:"Bond ETF", taxClass:"ordinary",  payDay:11 },
-  { ticker:"SSHY", name:"PIMCO STHY Corp Bond USD",   freq:"monthly",    yield:5.9,  sector:"Bond ETF", taxClass:"ordinary",  payDay:13 },
-  { ticker:"VUSC", name:"Vanguard USD Corp 1-3yr",    freq:"monthly",    yield:4.9,  sector:"Bond ETF", taxClass:"ordinary",  payDay:19 },
-  { ticker:"VGOV", name:"Vanguard U.K. Gilt",         freq:"monthly",    yield:4.1,  sector:"Bond ETF", taxClass:"ordinary",  payDay:17 },
+  { ticker:"O",    name:"Realty Income",              freq:"monthly",    yield:5.5,  sector:"REIT",     taxClass:"qualified", payDay:15 },
+  { ticker:"MAIN", name:"Main Street Capital",        freq:"monthly",    yield:5.6,  sector:"BDC",      taxClass:"ordinary", payDay:15, note:"Excludes supplementals" },
+  { ticker:"STAG", name:"STAG Industrial",            freq:"quarterly",    yield:4.3,  sector:"REIT",     taxClass:"mixed", payMonths:[1,4,7,10], payDay:15, note:"Now pays quarterly" },
+  { ticker:"AGNC", name:"AGNC Investment",            freq:"monthly",    yield:17.8, sector:"mREIT",    taxClass:"ordinary", payDay:12 },
+  { ticker:"LTC",  name:"LTC Properties",             freq:"monthly",    yield:5.3,  sector:"REIT",     taxClass:"mixed", payDay:31 },
+  { ticker:"ADC",  name:"Agree Realty",               freq:"monthly",    yield:4.5,  sector:"REIT",     taxClass:"mixed", payDay:14 },
+  { ticker:"PSEC", name:"Prospect Capital",           freq:"monthly",    yield:35.9, sector:"BDC",      taxClass:"ordinary", payDay:21, note:"Price at 52-week low · high risk" },
+  { ticker:"EPR",  name:"EPR Properties",             freq:"monthly",    yield:6.2,  sector:"REIT",     taxClass:"mixed", payDay:15 },
+  { ticker:"JEPI", name:"JPMorgan Equity Prem ETF",   freq:"monthly",    yield:8.2,  sector:"ETF",      taxClass:"mixed", payDay:3 },
+  { ticker:"JEPQ", name:"JPMorgan Nasdaq Eq ETF",     freq:"monthly",    yield:13.0, sector:"ETF",      taxClass:"mixed", payDay:3 },
+  { ticker:"QYLD", name:"Global X Nasdaq Covered",    freq:"monthly",    yield:12.8, sector:"ETF",      taxClass:"ordinary", payDay:27 },
+  { ticker:"RYLD", name:"Global X Russell 2000",      freq:"monthly",    yield:12.5, sector:"ETF",      taxClass:"ordinary", payDay:27 },
+  { ticker:"XYLD", name:"Global X S&P 500 Covered",   freq:"monthly",    yield:10.6, sector:"ETF",      taxClass:"ordinary", payDay:27 },
+  { ticker:"SEMB", name:"iShares JPM EM Bond ETF",    freq:"monthly",    yield:5.9,  sector:"Bond ETF", taxClass:"ordinary", payDay:30, note:"London listing · approx. pay date" },
+  { ticker:"STHS", name:"PIMCO Short-Term HY Bond",   freq:"monthly",    yield:7.1,  sector:"Bond ETF", taxClass:"ordinary", payDay:30, note:"London listing · approx. pay date" },
+  { ticker:"SSHY", name:"PIMCO STHY Corp Bond USD",   freq:"monthly",    yield:7.2,  sector:"Bond ETF", taxClass:"ordinary", payDay:30, note:"London listing · approx. pay date" },
+  { ticker:"VUSC", name:"Vanguard USD Corp 1-3yr",    freq:"monthly",    yield:4.3,  sector:"Bond ETF", taxClass:"ordinary", payDay:30, note:"London listing · approx. pay date" },
+  { ticker:"VGOV", name:"Vanguard U.K. Gilt",         freq:"monthly",    yield:4.6,  sector:"Bond ETF", taxClass:"ordinary", payDay:30, note:"London listing · approx. pay date" },
   // Gap-fillers
-  { ticker:"PDI",  name:"PIMCO Dynamic Income",       freq:"monthly",    yield:15.0, sector:"CEF",      taxClass:"ordinary",  payDay:1  },
-  { ticker:"PTY",  name:"PIMCO Corp & Income Opp",    freq:"monthly",    yield:9.3,  sector:"CEF",      taxClass:"ordinary",  payDay:1  },
-  { ticker:"UTF",  name:"Cohen & Steers Infra",       freq:"monthly",    yield:7.5,  sector:"CEF",      taxClass:"mixed",     payDay:2  },
-  { ticker:"PGP",  name:"PIMCO Global StocksPLUS",    freq:"monthly",    yield:17.0, sector:"CEF",      taxClass:"ordinary",  payDay:2  },
-  { ticker:"GOOD", name:"Gladstone Commercial",       freq:"monthly",    yield:7.6,  sector:"REIT",     taxClass:"mixed",     payDay:3  },
-  { ticker:"OXLC", name:"Oxford Lane Capital",        freq:"monthly",    yield:16.1, sector:"CEF",      taxClass:"ordinary",  payDay:3  },
-  { ticker:"GOF",  name:"Guggenheim Strategic Opp",   freq:"monthly",    yield:14.5, sector:"CEF",      taxClass:"mixed",     payDay:4  },
-  { ticker:"PFN",  name:"PIMCO Income Strategy II",   freq:"monthly",    yield:11.0, sector:"CEF",      taxClass:"ordinary",  payDay:4  },
-  { ticker:"ARDC", name:"Ares Dynamic Credit",        freq:"monthly",    yield:9.2,  sector:"CEF",      taxClass:"ordinary",  payDay:6  },
-  { ticker:"SDIV", name:"Global X SuperDividend",     freq:"monthly",    yield:14.7, sector:"ETF",      taxClass:"mixed",     payDay:9  },
-  { ticker:"HRZN", name:"Horizon Technology Finance", freq:"monthly",    yield:11.8, sector:"BDC",      taxClass:"ordinary",  payDay:9  },
-  { ticker:"GAIN", name:"Gladstone Investment",       freq:"monthly",    yield:6.4,  sector:"BDC",      taxClass:"ordinary",  payDay:20 },
-  { ticker:"LAND", name:"Gladstone Land",             freq:"monthly",    yield:4.4,  sector:"REIT",     taxClass:"mixed",     payDay:20 },
-  { ticker:"GLAD", name:"Gladstone Capital",          freq:"monthly",    yield:7.7,  sector:"BDC",      taxClass:"ordinary",  payDay:25 },
-  { ticker:"TPVG", name:"TriplePoint Venture Growth", freq:"monthly",    yield:16.0, sector:"BDC",      taxClass:"ordinary",  payDay:26 },
-  { ticker:"AWF",  name:"AllianceBernstein Global HI",freq:"monthly",    yield:9.4,  sector:"CEF",      taxClass:"ordinary",  payDay:27 },
-  { ticker:"CSWC", name:"Capital Southwest",          freq:"monthly",    yield:9.7,  sector:"BDC",      taxClass:"ordinary",  payDay:27 },
-  { ticker:"DIV",  name:"Global X SuperDiv US ETF",   freq:"monthly",    yield:6.4,  sector:"ETF",      taxClass:"mixed",     payDay:28 },
-  { ticker:"DIVO", name:"Amplify CWP Enhanced Div",   freq:"monthly",    yield:5.1,  sector:"ETF",      taxClass:"qualified", payDay:28 },
-  { ticker:"ETV",  name:"Eaton Vance Tax-Managed BW", freq:"monthly",    yield:8.2,  sector:"CEF",      taxClass:"mixed",     payDay:29 },
-  { ticker:"QQQH", name:"NEOS Nasdaq-100 Hedged Inc", freq:"monthly",    yield:8.7,  sector:"ETF",      taxClass:"mixed",     payDay:27, note:"Formerly NUSI" },
-  { ticker:"KNG",  name:"FT Vest Dividend Aristocrats",freq:"monthly",   yield:8.0,  sector:"CEF",      taxClass:"qualified", payDay:15, note:"Covered calls on Div Aristocrats" },
+  { ticker:"PDI",  name:"PIMCO Dynamic Income",       freq:"monthly",    yield:19.6, sector:"CEF",      taxClass:"ordinary", payDay:4 },
+  { ticker:"PTY",  name:"PIMCO Corp & Income Opp",    freq:"monthly",    yield:14.1,  sector:"CEF",      taxClass:"ordinary", payDay:4 },
+  { ticker:"UTF",  name:"Cohen & Steers Infra",       freq:"monthly",    yield:8.0,  sector:"CEF",      taxClass:"mixed", payDay:31 },
+  { ticker:"PGP",  name:"PIMCO Global StocksPLUS",    freq:"monthly",    yield:11.0, sector:"CEF",      taxClass:"ordinary", payDay:4 },
+  { ticker:"GOOD", name:"Gladstone Commercial",       freq:"monthly",    yield:13.4,  sector:"REIT",     taxClass:"mixed", payDay:31 },
+  { ticker:"OXLC", name:"Oxford Lane Capital",        freq:"monthly",    yield:43.1, sector:"CEF",      taxClass:"ordinary", payDay:31, note:"Price down sharply · high risk" },
+  { ticker:"GOF",  name:"Guggenheim Strategic Opp",   freq:"monthly",    yield:25.6, sector:"CEF",      taxClass:"mixed", payDay:31 },
+  { ticker:"PFN",  name:"PIMCO Income Strategy II",   freq:"monthly",    yield:14.6, sector:"CEF",      taxClass:"ordinary", payDay:4 },
+  { ticker:"ARDC", name:"Ares Dynamic Credit",        freq:"monthly",    yield:12.3,  sector:"CEF",      taxClass:"ordinary", payDay:30 },
+  { ticker:"SDIV", name:"Global X SuperDividend",     freq:"monthly",    yield:11.3, sector:"ETF",      taxClass:"mixed", payDay:10 },
+  { ticker:"HRZN", name:"Horizon Technology Finance", freq:"monthly",    yield:23.2, sector:"BDC",      taxClass:"ordinary", payDay:15, note:"Cut to $0.06 for Jan–Mar 2027" },
+  { ticker:"GAIN", name:"Gladstone Investment",       freq:"monthly",    yield:7.2,  sector:"BDC",      taxClass:"ordinary", payDay:31 },
+  { ticker:"LAND", name:"Gladstone Land",             freq:"monthly",    yield:8.9,  sector:"REIT",     taxClass:"mixed", payDay:31 },
+  { ticker:"GLAD", name:"Gladstone Capital",          freq:"monthly",    yield:10.3,  sector:"BDC",      taxClass:"ordinary", payDay:31 },
+  { ticker:"TPVG", name:"TriplePoint Venture Growth", freq:"quarterly",    yield:26.0, sector:"BDC",      taxClass:"ordinary", payMonths:[3,6,9,12], payDay:30, note:"Excludes $0.06 supplemental" },
+  { ticker:"AWF",  name:"AllianceBernstein Global HI",freq:"monthly",    yield:8.5,  sector:"CEF",      taxClass:"ordinary", payDay:18 },
+  { ticker:"CSWC", name:"Capital Southwest",          freq:"monthly",    yield:9.9,  sector:"BDC",      taxClass:"ordinary", payDay:31, note:"Excludes supplemental" },
+  { ticker:"DIV",  name:"Global X SuperDiv US ETF",   freq:"monthly",    yield:7.0,  sector:"ETF",      taxClass:"mixed", payDay:8 },
+  { ticker:"DIVO", name:"Amplify CWP Enhanced Div",   freq:"monthly",    yield:6.8,  sector:"ETF",      taxClass:"qualified", payDay:30 },
+  { ticker:"ETV",  name:"Eaton Vance Tax-Managed BW", freq:"monthly",    yield:10.2,  sector:"CEF",      taxClass:"mixed", payDay:31 },
+  { ticker:"QQQH", name:"NEOS Nasdaq-100 Hedged Inc", freq:"monthly",    yield:9.7,  sector:"ETF",      taxClass:"mixed", payDay:27, note:"Formerly NUSI" },
+  { ticker:"KNG",  name:"FT Vest Dividend Aristocrats",freq:"monthly",   yield:8.3,  sector:"ETF",      taxClass:"qualified", payDay:31, note:"Covered calls on Div Aristocrats" },
   // ─── QUARTERLY Jan/Apr/Jul/Oct ────────────────────────────────────────────
-  { ticker:"MDT",  name:"Medtronic",                  freq:"quarterly",  yield:3.6,  sector:"Health",   taxClass:"qualified", payMonths:[1,4,7,10], payDay:12 },
-  { ticker:"BEN",  name:"Franklin Resources",         freq:"quarterly",  yield:5.4,  sector:"Finance",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:12 },
-  { ticker:"ROP",  name:"Roper Technologies",         freq:"quarterly",  yield:0.6,  sector:"Industr",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:19 },
-  { ticker:"CNQ",  name:"Canadian Natural Resources", freq:"quarterly",  yield:4.6,  sector:"Energy",   taxClass:"qualified", payMonths:[1,4,7,10], payDay:5  },
-  { ticker:"ECL",  name:"Ecolab",                     freq:"quarterly",  yield:1.1,  sector:"Industr",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:16 },
-  { ticker:"ADP",  name:"Automatic Data Processing",  freq:"quarterly",  yield:2.3,  sector:"Tech",     taxClass:"qualified", payMonths:[1,4,7,10], payDay:1  },
-  { ticker:"CAH",  name:"Cardinal Health",            freq:"quarterly",  yield:1.9,  sector:"Health",   taxClass:"qualified", payMonths:[1,4,7,10], payDay:15 },
-  { ticker:"JPM",  name:"JPMorgan Chase",             freq:"quarterly",  yield:2.3,  sector:"Finance",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:31 },
-  { ticker:"BNS",  name:"Bank of Nova Scotia",        freq:"quarterly",  yield:6.7,  sector:"Finance",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:27 },
-  { ticker:"CB",   name:"Chubb",                      freq:"quarterly",  yield:1.5,  sector:"Finance",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:6  },
-  { ticker:"SYY",  name:"Sysco",                      freq:"quarterly",  yield:2.9,  sector:"Staples",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:27 },
-  { ticker:"ITW",  name:"Illinois Tool Works",        freq:"quarterly",  yield:2.3,  sector:"Industr",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:12 },
-  { ticker:"WMT",  name:"Walmart",                    freq:"quarterly",  yield:1.0,  sector:"Staples",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:3  },
-  { ticker:"KMB",  name:"Kimberly-Clark",             freq:"quarterly",  yield:3.8,  sector:"Staples",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:4  },
-  { ticker:"KO",   name:"Coca-Cola",                  freq:"quarterly",  yield:3.2,  sector:"Staples",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:2  },
-  { ticker:"PEP",  name:"PepsiCo",                    freq:"quarterly",  yield:3.9,  sector:"Staples",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:9  },
-  { ticker:"WPC",  name:"W.P. Carey",                 freq:"quarterly",  yield:6.3,  sector:"REIT",     taxClass:"mixed",     payMonths:[1,4,7,10], payDay:16 },
-  { ticker:"NNN",  name:"NNN REIT",                   freq:"quarterly",  yield:5.5,  sector:"REIT",     taxClass:"mixed",     payMonths:[1,4,7,10], payDay:14 },
-  { ticker:"VICI", name:"VICI Properties",            freq:"quarterly",  yield:5.8,  sector:"REIT",     taxClass:"qualified", payMonths:[1,4,7,10], payDay:3,  note:"r/dividends Holy Trinity · gaming REIT" },
+  { ticker:"MDT",  name:"Medtronic",                  freq:"quarterly",  yield:3.1,  sector:"Health",   taxClass:"qualified", payMonths:[1,4,7,10], payDay:15 },
+  { ticker:"BEN",  name:"Franklin Resources",         freq:"quarterly",  yield:4.1,  sector:"Finance",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:9 },
+  { ticker:"ROP",  name:"Roper Technologies",         freq:"quarterly",  yield:0.9,  sector:"Industr",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:19 },
+  { ticker:"CNQ",  name:"Canadian Natural Resources", freq:"quarterly",  yield:3.9,  sector:"Energy",   taxClass:"qualified", payMonths:[1,4,7,10], payDay:5 },
+  { ticker:"ECL",  name:"Ecolab",                     freq:"quarterly",  yield:1.1,  sector:"Industr",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:15 },
+  { ticker:"ADP",  name:"Automatic Data Processing",  freq:"quarterly",  yield:2.4,  sector:"Tech",     taxClass:"qualified", payMonths:[1,4,7,10], payDay:1 },
+  { ticker:"CAH",  name:"Cardinal Health",            freq:"quarterly",  yield:0.8,  sector:"Health",   taxClass:"qualified", payMonths:[1,4,7,10], payDay:15 },
+  { ticker:"JPM",  name:"JPMorgan Chase",             freq:"quarterly",  yield:2.2,  sector:"Finance",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:31 },
+  { ticker:"BNS",  name:"Bank of Nova Scotia",        freq:"quarterly",  yield:4.0,  sector:"Finance",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:27 },
+  { ticker:"CB",   name:"Chubb",                      freq:"quarterly",  yield:1.1,  sector:"Finance",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:5 },
+  { ticker:"SYY",  name:"Sysco",                      freq:"quarterly",  yield:2.8,  sector:"Staples",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:29 },
+  { ticker:"ITW",  name:"Illinois Tool Works",        freq:"quarterly",  yield:2.5,  sector:"Industr",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:15 },
+  { ticker:"WMT",  name:"Walmart",                    freq:"quarterly",  yield:0.8,  sector:"Staples",  taxClass:"qualified", payMonths:[1,4,5,9], payDay:6 },
+  { ticker:"KMB",  name:"Kimberly-Clark",             freq:"quarterly",  yield:4.9,  sector:"Staples",  taxClass:"qualified", payMonths:[1,4,7,10], payDay:5 },
+  { ticker:"KO",   name:"Coca-Cola",                  freq:"quarterly",  yield:2.2,  sector:"Staples",  taxClass:"qualified", payMonths:[4,7,10,12], payDay:1 },
+  { ticker:"PEP",  name:"PepsiCo",                    freq:"quarterly",  yield:4.4,  sector:"Staples",  taxClass:"qualified", payMonths:[1,3,6,9], payDay:30 },
+  { ticker:"WPC",  name:"W.P. Carey",                 freq:"quarterly",  yield:5.8,  sector:"REIT",     taxClass:"mixed", payMonths:[1,4,7,10], payDay:15 },
+  { ticker:"NNN",  name:"NNN REIT",                   freq:"quarterly",  yield:6.1,  sector:"REIT",     taxClass:"mixed", payMonths:[2,5,8,11], payDay:13 },
+  { ticker:"VICI", name:"VICI Properties",            freq:"quarterly",  yield:7.6,  sector:"REIT",     taxClass:"qualified",  note:"r/dividends Holy Trinity · gaming REIT", payMonths:[1,4,7,10], payDay:7 },
   // Quarterly Feb/May/Aug/Nov
-  { ticker:"T",    name:"AT&T",                       freq:"quarterly",  yield:5.8,  sector:"Telecom",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:1  },
-  { ticker:"VZ",   name:"Verizon",                    freq:"quarterly",  yield:6.9,  sector:"Telecom",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:3  },
-  { ticker:"PG",   name:"Procter & Gamble",           freq:"quarterly",  yield:2.6,  sector:"Staples",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:15 },
-  { ticker:"ABT",  name:"Abbott Labs",                freq:"quarterly",  yield:2.3,  sector:"Health",   taxClass:"qualified", payMonths:[2,5,8,11], payDay:20 },
-  { ticker:"NUE",  name:"Nucor",                      freq:"quarterly",  yield:1.7,  sector:"Industr",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:9  },
-  { ticker:"SBUX", name:"Starbucks",                  freq:"quarterly",  yield:3.2,  sector:"Consum",   taxClass:"qualified", payMonths:[2,5,8,11], payDay:28 },
-  { ticker:"AFL",  name:"AFLAC",                      freq:"quarterly",  yield:2.4,  sector:"Finance",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:3  },
-  { ticker:"PPG",  name:"PPG Industries",             freq:"quarterly",  yield:2.1,  sector:"Industr",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:12 },
-  { ticker:"CAT",  name:"Caterpillar",                freq:"quarterly",  yield:1.8,  sector:"Industr",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:20 },
-  { ticker:"GD",   name:"General Dynamics",           freq:"quarterly",  yield:2.1,  sector:"Defense",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:9  },
-  { ticker:"RY",   name:"Royal Bank of Canada",       freq:"quarterly",  yield:3.9,  sector:"Finance",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:24 },
-  { ticker:"BMO",  name:"Bank of Montreal",           freq:"quarterly",  yield:5.4,  sector:"Finance",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:26 },
-  { ticker:"LOW",  name:"Lowe's Companies",           freq:"quarterly",  yield:2.1,  sector:"Consum",   taxClass:"qualified", payMonths:[2,5,8,11], payDay:6  },
-  { ticker:"AAPL", name:"Apple",                      freq:"quarterly",  yield:0.5,  sector:"Tech",     taxClass:"qualified", payMonths:[2,5,8,11], payDay:16 },
-  { ticker:"HTGC", name:"Hercules Capital",           freq:"quarterly",  yield:10.0, sector:"BDC",      taxClass:"ordinary",  payMonths:[2,5,8,11], payDay:20 },
-  { ticker:"ABBV", name:"AbbVie",                     freq:"quarterly",  yield:3.4,  sector:"Health",   taxClass:"qualified", payMonths:[2,5,8,11], payDay:15, note:"Dividend King · Skyrizi & Rinvoq" },
+  { ticker:"T",    name:"AT&T",                       freq:"quarterly",  yield:4.9,  sector:"Telecom",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:2 },
+  { ticker:"VZ",   name:"Verizon",                    freq:"quarterly",  yield:5.8,  sector:"Telecom",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:1 },
+  { ticker:"PG",   name:"Procter & Gamble",           freq:"quarterly",  yield:2.5,  sector:"Staples",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:16 },
+  { ticker:"ABT",  name:"Abbott Labs",                freq:"quarterly",  yield:2.4,  sector:"Health",   taxClass:"qualified", payMonths:[2,5,8,11], payDay:16 },
+  { ticker:"NUE",  name:"Nucor",                      freq:"quarterly",  yield:0.9,  sector:"Industr",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:10 },
+  { ticker:"SBUX", name:"Starbucks",                  freq:"quarterly",  yield:2.4,  sector:"Consum",   taxClass:"qualified", payMonths:[2,5,8,11], payDay:27 },
+  { ticker:"AFL",  name:"AFLAC",                      freq:"quarterly",  yield:2.2,  sector:"Finance",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:1 },
+  { ticker:"PPG",  name:"PPG Industries",             freq:"quarterly",  yield:2.5,  sector:"Industr",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:11 },
+  { ticker:"CAT",  name:"Caterpillar",                freq:"quarterly",  yield:1.2,  sector:"Industr",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:19 },
+  { ticker:"GD",   name:"General Dynamics",           freq:"quarterly",  yield:1.7,  sector:"Defense",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:5 },
+  { ticker:"RY",   name:"Royal Bank of Canada",       freq:"quarterly",  yield:2.9,  sector:"Finance",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:24 },
+  { ticker:"BMO",  name:"Bank of Montreal",           freq:"quarterly",  yield:3.3,  sector:"Finance",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:26 },
+  { ticker:"LOW",  name:"Lowe's Companies",           freq:"quarterly",  yield:2.2,  sector:"Consum",   taxClass:"qualified", payMonths:[2,5,8,11], payDay:3 },
+  { ticker:"AAPL", name:"Apple",                      freq:"quarterly",  yield:0.3,  sector:"Tech",     taxClass:"qualified", payMonths:[2,5,8,11], payDay:16 },
+  { ticker:"HTGC", name:"Hercules Capital",           freq:"quarterly",  yield:10.5, sector:"BDC",      taxClass:"ordinary", payMonths:[3,5,8,11], payDay:19, note:"Excludes supplemental" },
+  { ticker:"ABBV", name:"AbbVie",                     freq:"quarterly",  yield:2.5,  sector:"Health",   taxClass:"qualified", payMonths:[2,5,8,11], payDay:16, note:"Dividend King · Skyrizi & Rinvoq" },
   // Quarterly Mar/Jun/Sep/Dec
-  { ticker:"JNJ",  name:"Johnson & Johnson",          freq:"quarterly",  yield:3.2,  sector:"Health",   taxClass:"qualified", payMonths:[3,6,9,12], payDay:6  },
-  { ticker:"MCD",  name:"McDonald's",                 freq:"quarterly",  yield:2.4,  sector:"Consum",   taxClass:"qualified", payMonths:[3,6,9,12], payDay:17 },
-  { ticker:"XOM",  name:"ExxonMobil",                 freq:"quarterly",  yield:3.7,  sector:"Energy",   taxClass:"qualified", payMonths:[3,6,9,12], payDay:10 },
-  { ticker:"CVX",  name:"Chevron",                    freq:"quarterly",  yield:4.3,  sector:"Energy",   taxClass:"qualified", payMonths:[3,6,9,12], payDay:12 },
-  { ticker:"MMM",  name:"3M Company",                 freq:"quarterly",  yield:5.9,  sector:"Industr",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:14 },
-  { ticker:"IBM",  name:"IBM",                        freq:"quarterly",  yield:3.4,  sector:"Tech",     taxClass:"qualified", payMonths:[3,6,9,12], payDay:9  },
-  { ticker:"EMR",  name:"Emerson Electric",           freq:"quarterly",  yield:2.1,  sector:"Industr",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:9  },
-  { ticker:"ADM",  name:"Archer-Daniels-Midland",     freq:"quarterly",  yield:4.0,  sector:"Staples",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:6  },
-  { ticker:"TROW", name:"T. Rowe Price",              freq:"quarterly",  yield:5.0,  sector:"Finance",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:30 },
-  { ticker:"SHW",  name:"Sherwin-Williams",           freq:"quarterly",  yield:1.0,  sector:"Industr",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:4  },
-  { ticker:"GWW",  name:"W.W. Grainger",              freq:"quarterly",  yield:1.0,  sector:"Industr",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:1  },
-  { ticker:"ARCC", name:"Ares Capital",               freq:"quarterly",  yield:9.1,  sector:"BDC",      taxClass:"ordinary",  payMonths:[3,6,9,12], payDay:28 },
-  { ticker:"ENB",  name:"Enbridge",                   freq:"quarterly",  yield:7.1,  sector:"Energy",   taxClass:"qualified", payMonths:[3,6,9,12], payDay:1,  note:"Canadian pipeline · top Reddit pick" },
-  { ticker:"META", name:"Meta Platforms",             freq:"quarterly",  yield:0.4,  sector:"Tech",     taxClass:"qualified", payMonths:[3,6,9,12], payDay:26, note:"First dividend Feb 2024 · $0.50/share" },
-  { ticker:"AVGO", name:"Broadcom",                   freq:"quarterly",  yield:1.4,  sector:"Tech",     taxClass:"qualified", payMonths:[3,6,9,12], payDay:30, note:"11% annual dividend growth" },
+  { ticker:"JNJ",  name:"Johnson & Johnson",          freq:"quarterly",  yield:2.1,  sector:"Health",   taxClass:"qualified", payMonths:[3,6,9,12], payDay:8 },
+  { ticker:"MCD",  name:"McDonald's",                 freq:"quarterly",  yield:2.7,  sector:"Consum",   taxClass:"qualified", payMonths:[3,6,9,12], payDay:15 },
+  { ticker:"XOM",  name:"ExxonMobil",                 freq:"quarterly",  yield:2.8,  sector:"Energy",   taxClass:"qualified", payMonths:[3,6,9,12], payDay:10 },
+  { ticker:"CVX",  name:"Chevron",                    freq:"quarterly",  yield:3.6,  sector:"Energy",   taxClass:"qualified", payMonths:[3,6,9,12], payDay:10 },
+  { ticker:"MMM",  name:"3M Company",                 freq:"quarterly",  yield:1.7,  sector:"Industr",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:11 },
+  { ticker:"IBM",  name:"IBM",                        freq:"quarterly",  yield:2.5,  sector:"Tech",     taxClass:"qualified", payMonths:[3,6,9,12], payDay:10 },
+  { ticker:"EMR",  name:"Emerson Electric",           freq:"quarterly",  yield:1.5,  sector:"Industr",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:10 },
+  { ticker:"ADM",  name:"Archer-Daniels-Midland",     freq:"quarterly",  yield:3.3,  sector:"Staples",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:9 },
+  { ticker:"TROW", name:"T. Rowe Price",              freq:"quarterly",  yield:5.4,  sector:"Finance",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:29 },
+  { ticker:"SHW",  name:"Sherwin-Williams",           freq:"quarterly",  yield:0.9,  sector:"Industr",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:4 },
+  { ticker:"GWW",  name:"W.W. Grainger",              freq:"quarterly",  yield:0.7,  sector:"Industr",  taxClass:"qualified", payMonths:[3,6,9,12], payDay:1 },
+  { ticker:"ARCC", name:"Ares Capital",               freq:"quarterly",  yield:10.4,  sector:"BDC",      taxClass:"ordinary", payMonths:[3,6,9,12], payDay:29 },
+  { ticker:"ENB",  name:"Enbridge",                   freq:"quarterly",  yield:6.0,  sector:"Energy",   taxClass:"qualified",  note:"Canadian pipeline · top Reddit pick", payMonths:[3,6,9,12], payDay:1 },
+  { ticker:"META", name:"Meta Platforms",             freq:"quarterly",  yield:0.3,  sector:"Tech",     taxClass:"qualified", payMonths:[3,6,9,12], payDay:22 },
+  { ticker:"AVGO", name:"Broadcom",                   freq:"quarterly",  yield:0.8,  sector:"Tech",     taxClass:"qualified", payMonths:[3,6,9,12], payDay:31, note:"11% annual dividend growth" },
   // Quarterly dividend ETFs (Mar/Jun/Sep/Dec)
-  { ticker:"SCHD", name:"Schwab US Dividend Equity",  freq:"quarterly",  yield:3.7,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:24, note:"r/dividends Holy Trinity · quality+growth" },
-  { ticker:"VYM",  name:"Vanguard High Dividend Yield",freq:"quarterly", yield:3.0,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:20 },
-  { ticker:"SPYD", name:"SPDR S&P 500 High Dividend", freq:"quarterly",  yield:4.4,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:28 },
-  { ticker:"HDV",  name:"iShares Core High Dividend",  freq:"quarterly", yield:3.7,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:26 },
-  { ticker:"DGRO", name:"iShares Core Dividend Growth",freq:"quarterly", yield:2.2,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:27 },
-  { ticker:"DVY",  name:"iShares Select Dividend",    freq:"quarterly",  yield:3.5,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:22 },
+  { ticker:"SCHD", name:"Schwab US Dividend Equity",  freq:"quarterly",  yield:3.1,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:14, note:"r/dividends Holy Trinity · quality+growth" },
+  { ticker:"VYM",  name:"Vanguard High Dividend Yield",freq:"quarterly", yield:2.3,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:22 },
+  { ticker:"SPYD", name:"SPDR S&P 500 High Dividend", freq:"quarterly",  yield:4.2,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:23 },
+  { ticker:"HDV",  name:"iShares Core High Dividend",  freq:"monthly", yield:2.9,  sector:"ETF",      taxClass:"qualified", payDay:23, note:"Now pays monthly" },
+  { ticker:"DGRO", name:"iShares Core Dividend Growth",freq:"quarterly", yield:2.0,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:18 },
+  { ticker:"DVY",  name:"iShares Select Dividend",    freq:"quarterly",  yield:3.9,  sector:"ETF",      taxClass:"qualified", payMonths:[3,6,9,12], payDay:18 },
   // Semi-annual
-  { ticker:"BATS", name:"British American Tobacco",   freq:"semi-annual",yield:9.7,  sector:"Staples",  taxClass:"qualified", payMonths:[5,11], payDay:7  },
-  { ticker:"RB",   name:"Reckitt Benckiser",          freq:"semi-annual",yield:4.3,  sector:"Staples",  taxClass:"qualified", payMonths:[4,10], payDay:10 },
+  { ticker:"BTI", name:"British American Tobacco",   freq:"quarterly",yield:5.7,  sector:"Staples",  taxClass:"qualified", payMonths:[2,5,8,11], payDay:8, note:"US ADR (was BATS)" },
+  { ticker:"RBGLY",   name:"Reckitt Benckiser",          freq:"semi-annual",yield:4.0,  sector:"Staples",  taxClass:"qualified", payMonths:[6,9], payDay:22, note:"Reckitt US ADR (was RB)" },
   // ─── WEEKLY ───────────────────────────────────────────────────────────────
-  { ticker:"WEEK", name:"Roundhill T-Bill Weekly",    freq:"weekly", yield:4.9,  sector:"Weekly ETF", taxClass:"ordinary",  risk:"low"  },
-  { ticker:"TSYW", name:"Roundhill Treasury Bond Wkly",freq:"weekly",yield:8.5,  sector:"Weekly ETF", taxClass:"ordinary",  risk:"low", note:"120% TLT" },
-  { ticker:"BRKW", name:"Roundhill BRK/B WeeklyPay",  freq:"weekly", yield:14.0, sector:"Weekly ETF", taxClass:"mixed",     risk:"low"  },
-  { ticker:"COSW", name:"Roundhill COST WeeklyPay",   freq:"weekly", yield:18.0, sector:"Weekly ETF", taxClass:"mixed",     risk:"low"  },
-  { ticker:"TOPW", name:"Roundhill Top WeeklyPay",    freq:"weekly", yield:35.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", note:"0% fee to May 2027" },
-  { ticker:"GLDW", name:"Roundhill Gold Weekly",      freq:"weekly", yield:16.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
-  { ticker:"AAPW", name:"Roundhill AAPL WeeklyPay",   freq:"weekly", yield:31.8, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
-  { ticker:"MSFW", name:"Roundhill MSFT WeeklyPay",   freq:"weekly", yield:22.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
-  { ticker:"GOOW", name:"Roundhill GOOGL WeeklyPay",  freq:"weekly", yield:26.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
-  { ticker:"METW", name:"Roundhill META WeeklyPay",   freq:"weekly", yield:30.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
-  { ticker:"AMZW", name:"Roundhill AMZN WeeklyPay",   freq:"weekly", yield:28.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
-  { ticker:"NFLW", name:"Roundhill NFLX WeeklyPay",   freq:"weekly", yield:32.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
-  { ticker:"AVGW", name:"Roundhill AVGO WeeklyPay",   freq:"weekly", yield:26.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
-  { ticker:"UBEW", name:"Roundhill UBER WeeklyPay",   freq:"weekly", yield:36.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
-  { ticker:"UNHW", name:"Roundhill UNH WeeklyPay",    freq:"weekly", yield:28.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med"  },
+  { ticker:"WEEK", name:"Roundhill T-Bill Weekly",    freq:"weekly", yield:3.6,  sector:"Weekly ETF", taxClass:"ordinary",  risk:"low", payDow:3 },
+  { ticker:"TSYW", name:"Roundhill Treasury Bond Wkly",freq:"weekly",yield:14.2,  sector:"Weekly ETF", taxClass:"ordinary",  risk:"low", payDow:2, note:"120% TLT" },
+  { ticker:"BRKW", name:"Roundhill BRK/B WeeklyPay",  freq:"weekly", yield:15.5, sector:"Weekly ETF", taxClass:"mixed",     risk:"low", payDow:2 },
+  { ticker:"COSW", name:"Roundhill COST WeeklyPay",   freq:"weekly", yield:20.8, sector:"Weekly ETF", taxClass:"mixed",     risk:"low", payDow:2 },
+  { ticker:"TOPW", name:"Roundhill Top WeeklyPay",    freq:"weekly", yield:36.3, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:3, note:"0% fee to May 2027" },
+  { ticker:"GLDW", name:"Roundhill Gold Weekly",      freq:"weekly", yield:28.7, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
+  { ticker:"AAPW", name:"Roundhill AAPL WeeklyPay",   freq:"weekly", yield:25.6, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
+  { ticker:"MSFW", name:"Roundhill MSFT WeeklyPay",   freq:"weekly", yield:30.9, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
+  { ticker:"GOOW", name:"Roundhill GOOGL WeeklyPay",  freq:"weekly", yield:34.0, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
+  { ticker:"METW", name:"Roundhill META WeeklyPay",   freq:"weekly", yield:38.4, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
+  { ticker:"AMZW", name:"Roundhill AMZN WeeklyPay",   freq:"weekly", yield:34.9, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
+  { ticker:"NFLW", name:"Roundhill NFLX WeeklyPay",   freq:"weekly", yield:46.8, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
+  { ticker:"AVGW", name:"Roundhill AVGO WeeklyPay",   freq:"weekly", yield:53.5, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
+  { ticker:"UBEW", name:"Roundhill UBER WeeklyPay",   freq:"weekly", yield:38.9, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
+  { ticker:"UNHW", name:"Roundhill UNH WeeklyPay",    freq:"weekly", yield:40.6, sector:"Weekly ETF", taxClass:"ordinary",  risk:"med", payDow:2 },
   // ─── Stock Events high-dividend collection (added 2026-12-14) ─────────────
   // stockevents.app/en/collection/high_dividend · yields and pay dates are estimates
   { ticker:"OXLCO", name:"Oxford Lane 6% Preferred", freq:"monthly", yield:6.4, sector:"Pref/Note", taxClass:"ordinary", payDay:31 },
@@ -254,14 +259,13 @@ const STOCKS = [
   { ticker:"PWRL", name:"Powerlaw", freq:"monthly", yield:10.1, sector:"CEF", taxClass:"mixed", payDay:30 },
 ];
 
-const T212_PIE    = ["AAPL","EMR","CVX","SEMB","PSEC","AGNC","STAG","AFL","PPG","MDT","NUE","ADM","SBUX","TROW","BEN","STHS","SHW","SSHY","VUSC","GWW","ROP","CNQ","MAIN","ECL","ADP","O","CAH","JNJ","PEP","T","PG","LTC","MCD","JPM","CAT","VGOV","IBM","GD","RB","RY","BMO","BATS","BNS","CB","LOW","SYY","ITW","WMT","KMB","ADC"];
+const T212_PIE    = ["AAPL","EMR","CVX","SEMB","PSEC","AGNC","STAG","AFL","PPG","MDT","NUE","ADM","SBUX","TROW","BEN","STHS","SHW","SSHY","VUSC","GWW","ROP","CNQ","MAIN","ECL","ADP","O","CAH","JNJ","PEP","T","PG","LTC","MCD","JPM","CAT","VGOV","IBM","GD","RBGLY","RY","BMO","BTI","BNS","CB","LOW","SYY","ITW","WMT","KMB","ADC"];
 const GAP_FILLERS = ["PDI","PTY","UTF","PGP","GOOD","OXLC","GOF","PFN","ARDC","SDIV","HRZN","GAIN","LAND","GLAD","TPVG","AWF","CSWC","DIV","DIVO","ETV","QQQH"];
 const REDDIT_META = ["SCHD","O","VICI","MAIN","JEPI","JEPQ","ABBV","ENB","KNG","SPYD","VYM","HDV","DGRO","DVY","META","AVGO"];
 const WEEKLY_SAFE = ["WEEK","TSYW","BRKW","COSW","TOPW","GLDW","AAPW","MSFW","GOOW","METW","AMZW","NFLW","AVGW","UBEW","UNHW"];
 const MAX_99      = [...new Set([...T212_PIE,...GAP_FILLERS,...REDDIT_META,"EPR","QYLD","RYLD","XYLD"])];
 
 const MONTHS    = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const MONTH_DAYS= [31,28,31,30,31,30,31,31,30,31,30,31];
 
 const SECTOR_COLORS = {
   REIT:"#d4a853",BDC:"#8b7cf8",mREIT:"#f48c8c",ETF:"#5fc8a8",
@@ -320,11 +324,10 @@ function getWeights(portfolio, mode, customWeights) {
 
 function getDividendDays(portfolio) {
   const days = new Set();
-  const hasWeekly = portfolio.some(t=>STOCKS.find(x=>x.ticker===t)?.freq==="weekly");
-  if (hasWeekly) ALL_FRIDAYS.forEach(d=>days.add(d));
   portfolio.forEach(ticker=>{
     const s=STOCKS.find(x=>x.ticker===ticker);
-    if(!s||s.freq==="weekly") return;
+    if(!s) return;
+    if(s.freq==="weekly") { weekdayKeys(s.payDow).forEach(d=>days.add(d)); return; }
     const mn=MONTH_DAYS;
     if(s.freq==="monthly") { for(let m=1;m<=12;m++) days.add(`${m}-${Math.min(s.payDay,mn[m-1])}`); }
     else (s.payMonths||[]).forEach(m=>days.add(`${m}-${Math.min(s.payDay,mn[m-1])}`));
@@ -375,9 +378,11 @@ export default function App(){
   const taxDrag      = useMemo(()=>calcTaxDrag(portfolio,weights),[portfolio,weights]);
   const afterTaxIncome = annualIncome * (1 - taxDrag);
   const totalPayDays = dividendDays.size;
-  const coverage     = Math.round((totalPayDays/365)*100);
+  const coverage     = Math.round((totalPayDays/DAYS_IN_YEAR)*100);
   const dailyAvg     = annualIncome/365;
-  const weeklyCount  = [...ALL_FRIDAYS].filter(d=>dividendDays.has(d)).length;
+  const weeklyDows   = [...new Set(portfolio.map(t=>STOCKS.find(x=>x.ticker===t)).filter(s=>s?.freq==="weekly").map(s=>s.payDow))].sort();
+  const weeklyDays   = new Set(weeklyDows.flatMap(d=>[...weekdayKeys(d)]));
+  const weeklyCount  = weeklyDays.size;
   const otherCount   = totalPayDays - weeklyCount;
   const hasWeekly    = portfolio.some(t=>STOCKS.find(x=>x.ticker===t)?.freq==="weekly");
 
@@ -399,7 +404,7 @@ export default function App(){
       {/* ── HEADER ── */}
       <div style={{background:"linear-gradient(135deg,#161b26,#1a1f2e)",borderBottom:"1px solid #d4a85330",padding:"14px 20px 11px",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
         <div>
-          <div style={{fontSize:9,letterSpacing:"0.25em",color:"#d4a853",marginBottom:1,fontFamily:"monospace"}}>DIVIDEND PORTFOLIO ARCHITECT · June 2026</div>
+          <div style={{fontSize:9,letterSpacing:"0.25em",color:"#d4a853",marginBottom:1,fontFamily:"monospace"}}>DIVIDEND PORTFOLIO ARCHITECT · DATA AS OF DEC 14, 2026</div>
           <h1 style={{margin:0,fontSize:19,fontWeight:700,color:"#f0e6cc",letterSpacing:"-0.5px"}}>Daily Income Machine</h1>
         </div>
         <div style={{display:"flex",gap:4,alignItems:"center",flexWrap:"wrap"}}>
@@ -407,7 +412,7 @@ export default function App(){
           <Btn onClick={()=>addSet(REDDIT_META)}             color="#ff6b9d">📱 r/div</Btn>
           <Btn onClick={()=>addSet(GAP_FILLERS)}             color="#e87ec8">◆ Gaps</Btn>
           <Btn onClick={()=>addSet(WEEKLY_SAFE)}             color="#ff8c42">⚡ Weekly</Btn>
-          <Btn onClick={()=>setPortfolio([...MAX_99])}       color="#5fc8a8">★ 99%</Btn>
+          <Btn onClick={()=>setPortfolio([...MAX_99])}       color="#5fc8a8">★ Max</Btn>
           <Btn onClick={()=>setPortfolio([])}                color="#6a7a8a">✕</Btn>
           <div style={{display:"flex",alignItems:"center",gap:4,marginLeft:4}}>
             <span style={{fontSize:10,color:"#d4a853",fontFamily:"monospace"}}>$</span>
@@ -452,8 +457,8 @@ export default function App(){
             <div style={{fontSize:9,color:"#6a7a8a",letterSpacing:"0.1em",fontFamily:"monospace",marginBottom:3}}>{s.label.toUpperCase()}</div>
             <div style={{fontSize:20,fontWeight:700,color:s.accent,fontFamily:"monospace"}}>{s.value}</div>
             {i===4&&<div style={{marginTop:4,height:3,background:"#ffffff0e",borderRadius:2,overflow:"hidden",display:"flex"}}>
-              <div style={{height:"100%",width:`${Math.round((otherCount/365)*100)}%`,background:"#d4a853"}}/>
-              {hasWeekly&&<div style={{height:"100%",width:`${Math.round((weeklyCount/365)*100)}%`,background:"#ff8c42"}}/>}
+              <div style={{height:"100%",width:`${Math.round((otherCount/DAYS_IN_YEAR)*100)}%`,background:"#d4a853"}}/>
+              {hasWeekly&&<div style={{height:"100%",width:`${Math.round((weeklyCount/DAYS_IN_YEAR)*100)}%`,background:"#ff8c42"}}/>}
             </div>}
             {i===1&&<div style={{fontSize:8,color:"#5a6a7a",fontFamily:"monospace",marginTop:2}}>Est. {Math.round(taxDrag*100)}% blended tax drag</div>}
           </div>
@@ -462,7 +467,7 @@ export default function App(){
 
       {hasWeekly&&<div style={{background:"linear-gradient(90deg,#ff8c4210,transparent)",borderBottom:"1px solid #ff8c4218",padding:"4px 20px",display:"flex",alignItems:"center",gap:8}}>
         <span style={{color:"#ff8c42",fontSize:10}}>⚡</span>
-        <span style={{fontSize:9,fontFamily:"monospace",color:"#cc6b28"}}>WEEKLY ETFs ACTIVE — every Friday · Roundhill WeeklyPay™ low/med-risk only</span>
+        <span style={{fontSize:9,fontFamily:"monospace",color:"#cc6b28"}}>WEEKLY ETFs ACTIVE — every {weeklyDows.map(d=>DOW_NAMES[d]).join(" & ")} · Roundhill weekly ETFs, payouts vary week to week</span>
         <span style={{marginLeft:"auto",fontSize:9,fontFamily:"monospace",color:"#886622"}}>⚠ 1.2× levered — not capital-guaranteed</span>
       </div>}
 
@@ -470,7 +475,7 @@ export default function App(){
 
         {/* ── CALENDAR ── */}
         <div style={{padding:"14px 16px 16px 20px",borderRight:"1px solid #ffffff08",overflowY:"auto",maxHeight:"calc(100vh - 180px)"}}>
-          <div style={{fontSize:9,letterSpacing:"0.2em",color:"#d4a853",marginBottom:11,fontFamily:"monospace"}}>PAYMENT CALENDAR — 2026 · {portfolio.length} HOLDINGS · {allocMode.toUpperCase().replace("_"," ")} MODE</div>
+          <div style={{fontSize:9,letterSpacing:"0.2em",color:"#d4a853",marginBottom:11,fontFamily:"monospace"}}>PAYMENT CALENDAR — {YEAR} · {portfolio.length} HOLDINGS · {allocMode.toUpperCase().replace("_"," ")} MODE</div>
           <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8}}>
             {MONTHS.map((month,mi)=>{
               const days=MONTH_DAYS[mi],mn=mi+1;
@@ -487,8 +492,8 @@ export default function App(){
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:1.5}}>
                     {Array.from({length:days},(_,di)=>{
-                      const day=di+1,key=`${mn}-${day}`,has=dividendDays.has(key),isFri=ALL_FRIDAYS.has(key);
-                      const bg=has?(isFri&&hasWeekly?"#ff8c42":"#d4a853"):"#1a2030";
+                      const day=di+1,key=`${mn}-${day}`,has=dividendDays.has(key);
+                      const bg=has?(weeklyDays.has(key)?"#ff8c42":"#d4a853"):"#1a2030";
                       return(<div key={di} style={{width:"100%",aspectRatio:"1",borderRadius:1.5,background:bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:5.5,color:has?"#0a0f18":"#253040",fontFamily:"monospace",fontWeight:has?700:400,boxShadow:has?`0 0 4px ${bg}80`:""}}>{day}</div>);
                     })}
                   </div>
@@ -499,7 +504,7 @@ export default function App(){
 
           {/* Tax legend */}
           <div style={{display:"flex",gap:14,marginTop:9,marginBottom:10,flexWrap:"wrap"}}>
-            {[["#d4a853","Monthly/Quarterly"],["#ff8c42","Friday (Weekly)"],["#1a2030","No payment"],["#5fc8a8","Qualified div"],["#d4a853","Mixed"],["#e86b6b","Ordinary income"]].map(([c,l],i)=>(
+            {[["#d4a853","Monthly/Quarterly"],["#ff8c42","Weekly"],["#1a2030","No payment"],["#5fc8a8","Qualified div"],["#d4a853","Mixed"],["#e86b6b","Ordinary income"]].map(([c,l],i)=>(
               <div key={l} style={{display:"flex",alignItems:"center",gap:4}}>
                 <div style={{width:8,height:8,borderRadius:i<3?1.5:"50%",background:c,border:i>=3?"1px solid "+c+"88":"none"}}/>
                 <span style={{fontSize:8,color:"#6a7a8a",fontFamily:"monospace"}}>{l}</span>
