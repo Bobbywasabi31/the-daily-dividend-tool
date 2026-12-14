@@ -1,8 +1,9 @@
 # The Daily Dividend Tool
 
 A single-file React component (`DailyDividendTool.jsx`) — an early prototype of a
-dividend-portfolio planner with a hardcoded stock universe (~40 monthly/quarterly
-dividend payers: REITs, BDCs, covered-call ETFs, etc.).
+dividend-portfolio planner with a hardcoded stock universe (233 tickers: REITs, BDCs,
+covered-call and weekly ETFs, CEFs, preferreds, etc.). Yields and pay dates are
+estimates as of December 14, 2026 and do not update on their own.
 
 Features in the prototype: income calendar, coverage analysis, yield calculations,
 allocation modes, and holdings management. Sharing was designed around compressed
